@@ -420,3 +420,62 @@ func TestOIDCMiddleware_ServeHTTP_SetsReplacerVars_Header(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, "x@example.org", w.Header().Get("X-Placeholder"))
 }
+
+// TestOIDCMiddleware_ServeHTTP_NestedHandlers_InnerAuthenticates checks that when OIDC middleware handlers are nested
+// (e.g. a site-wide handler allowing anonymous access, with a stricter handler inside a route),
+// the inner handler is still able to authenticate the request using the original credentials.
+func TestOIDCMiddleware_ServeHTTP_NestedHandlers_InnerAuthenticates(t *testing.T) {
+	t.Parallel()
+
+	outer := &OIDCMiddleware{
+		provider: GenerateTestProvider(),
+		Policies: Ruleset{
+			{
+				ID:       "OuterAnonymous",
+				Action:   ActionAllow,
+				Matchers: caddyhttp.MatcherSet{&MatchAnonymous{}},
+			},
+			{
+				ID:     "OuterAnyUser",
+				Action: ActionAllow,
+				Matchers: caddyhttp.MatcherSet{
+					&MatchUser{Usernames: []string{"*"}},
+				},
+			},
+		},
+	}
+
+	inner := &OIDCMiddleware{
+		provider: GenerateTestProvider(),
+		Policies: Ruleset{
+			{
+				ID:     "InnerAnyUser",
+				Action: ActionAllow,
+				Matchers: caddyhttp.MatcherSet{
+					&MatchUser{Usernames: []string{"*"}},
+				},
+			},
+		},
+	}
+
+	w := httptest.NewRecorder()
+	r := pkgtest.NewRequest(http.MethodGet, "/", nil)
+	r.Header.Set("Authorization", "Bearer "+pkgtest.GenerateTestJWTExpiresAt(outer.provider.Clock().Add(time.Hour)))
+
+	repl := caddyhttp.NewTestReplacer(r)
+
+	h := new(TestHandler)
+
+	next := caddyhttp.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error {
+		return inner.ServeHTTP(w, r, h)
+	})
+
+	err := outer.ServeHTTP(w, r, next)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, 1, h.calls)
+
+	assert.Equal(t, "InnerAnyUser", repl.ReplaceAll("{http.auth.rule}", ""))
+	assert.Equal(t, "false", repl.ReplaceAll("{http.auth.user.anonymous}", ""))
+	assert.Equal(t, "test", repl.ReplaceAll("{http.auth.user.id}", ""))
+}

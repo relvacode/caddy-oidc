@@ -30,6 +30,9 @@ type AuthMethod string
 // ErrNoAuthentication is returned when no valid authentication could be found in the request.
 var ErrNoAuthentication = errors.New("no valid authentication credentials provided")
 
+// unstrippedRequestKey is the context key storing the origin HTTP request, before modifications by StripRequest.
+type unstrippedRequestKey struct{}
+
 // OIDCConfiguration represents the configuration required to authenticate incoming requests
 // using configuration from an OIDC provider.
 type OIDCConfiguration interface {
@@ -168,7 +171,13 @@ func (set *Set) Validate() error {
 // Any ErrNoAuthentication or oidc.TokenExpiredError errors are ignored, and the next authenticator in sequence is tried.
 // If no authenticators succeed and Required is set, then ErrNoAuthentication is returned.
 // Otherwise, an anonymous session is returned.
+//
+// If the request has been stripped by another Set, AuthenticateRequest will restore the original request.
 func (set *Set) AuthenticateRequest(cfg OIDCConfiguration, r *http.Request) (AuthMethod, *session.Session, error) {
+	if orig, ok := r.Context().Value(unstrippedRequestKey{}).(*http.Request); ok {
+		r = orig.WithContext(r.Context()) // original credentials, current context
+	}
+
 	for _, authenticator := range set.Authenticators {
 		s, err := authenticator.AuthenticateRequest(cfg, r)
 		if err == nil {
@@ -189,16 +198,24 @@ func (set *Set) AuthenticateRequest(cfg OIDCConfiguration, r *http.Request) (Aut
 	return AuthMethodNone, session.Anonymous(), nil
 }
 
-// StripRequest removes any authentication information from the request.
-// If PreserveRequest is set, then this method does nothing.
-func (set *Set) StripRequest(r *http.Request) {
+// StripRequest removes authentication information from the request and returns the request to pass on.
+// The request as it was before the first strip is kept in the context so that nested handlers can still authenticate.
+func (set *Set) StripRequest(r *http.Request) *http.Request {
 	if set.PreserveRequest {
-		return
+		return r
 	}
 
-	for _, authenticator := range set.Authenticators {
-		authenticator.StripRequest(r)
+	_, ok := r.Context().Value(unstrippedRequestKey{}).(*http.Request)
+	if !ok {
+		orig := r.Clone(r.Context())
+		r = r.WithContext(context.WithValue(r.Context(), unstrippedRequestKey{}, orig))
 	}
+
+	for _, a := range set.Authenticators {
+		a.StripRequest(r)
+	}
+
+	return r
 }
 
 // GetAuthenticator returns the first RequestAuthenticator in the set equal to the requested type.
