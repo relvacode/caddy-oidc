@@ -127,8 +127,7 @@ func (a *App) GetInheritedProvider(name string) (*OIDCProviderModule, error) {
 	// Create a copy of the reference module
 	// Then apply the global default as a baseline
 	copied := new(OIDCProviderModule)
-	*copied = *mod
-
+	baseline.Apply(copied, mod)
 	baseline.Apply(copied, &a.Default)
 
 	return copied, nil

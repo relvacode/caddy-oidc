@@ -12,6 +12,7 @@ linters:
     - exhaustruct_v5
     - ireturn
     - gomodguard
+    - varnamelen
   exclusions:
     rules:
       - path: '(.+)_test\.go'
@@ -22,9 +23,13 @@ linters:
           - lll
           - varnamelen
           - gosec
+          - musttag
       - linters:
           - funlen
         text: "Function 'UnmarshalCaddyfile' has too many statements"
+      - linters:
+          - funlen
+        text: "Function 'UnmarshalCaddyfileToken' has too many statements"
       - linters:
           - funlen
         text: "Function 'Provision' is too long"
@@ -38,19 +43,6 @@ linters:
           - revive
         text: "var-naming: don't use an underscore in package name"
   settings:
-    varnamelen:
-      ignore-names:
-        - au
-        - tt
-        - ok
-      ignore-decls:
-        - rw http.ResponseWriter
-        - r *http.Request
-        - d *caddyfile.Dispenser
-        - w *httptest.ResponseRecorder
-        - u *url.URL
-        - s *session.Session
-        - s session.Session
     tagliatelle:
       case:
         rules:

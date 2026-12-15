@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/caddyserver/caddy/v2/caddyconfig/caddyfile"
+	"github.com/relvacode/caddy-oidc/internal/option"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +27,7 @@ func TestProtectedResourceMetadataConfiguration_UnmarshalCaddyfile(t *testing.T)
 			name:  "disable",
 			input: `protected_resource_metadata off`,
 			expect: &ProtectedResourceMetadataConfiguration{
-				Disable: true,
+				Disable: option.Optional[bool]{IsSet: true, Value: true},
 			},
 		},
 		{
@@ -35,7 +36,8 @@ func TestProtectedResourceMetadataConfiguration_UnmarshalCaddyfile(t *testing.T)
 				audience
 			}`,
 			expect: &ProtectedResourceMetadataConfiguration{
-				Audience: true,
+				Disable:  option.Optional[bool]{IsSet: true, Value: false},
+				Audience: option.Optional[bool]{IsSet: true, Value: true},
 			},
 		},
 		{

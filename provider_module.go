@@ -2,22 +2,18 @@ package caddy_oidc
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
-	"log/slog"
-	"net/http"
 	"time"
 
 	"github.com/caddyserver/caddy/v2"
 	"github.com/caddyserver/caddy/v2/caddyconfig/caddyfile"
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/hashicorp/go-retryablehttp"
 	"github.com/relvacode/caddy-oidc/authenticator"
 	"github.com/relvacode/caddy-oidc/internal/deferred"
+	"github.com/relvacode/caddy-oidc/internal/option"
 	"github.com/relvacode/caddy-oidc/template"
 	"go.uber.org/zap"
-	"go.uber.org/zap/exp/zapslog"
 	"golang.org/x/oauth2"
 )
 
@@ -43,7 +39,8 @@ type OIDCProviderModule struct {
 	Scope                     []string                                `json:"scope,omitempty"`
 	Username                  string                                  `json:"username,omitempty"`
 	Authenticators            *authenticator.Set                      `json:"authenticators,omitempty"`
-	TLSInsecureSkipVerify     bool                                    `json:"tls_insecure_skip_verify,omitempty"`
+	TLSInsecureSkipVerify     option.Optional[bool]                   `json:"tls_insecure_skip_verify,omitzero"`
+	HTTP                      *HTTPClientConfiguration                `json:"http,omitempty"`
 	ProtectedResourceMetadata *ProtectedResourceMetadataConfiguration `json:"protected_resource_metadata,omitempty"`
 
 	// TokenParams is an arbitrary map of additional key-values to set as URL parameters
@@ -88,6 +85,24 @@ func (m *OIDCProviderModule) UnmarshalCaddyfileToken(d *caddyfile.Dispenser) (bo
 			return false, err
 		}
 
+	case "tls_insecure_skip_verify":
+		err := option.Flag(&m.TLSInsecureSkipVerify, d)
+		if err != nil {
+			return false, err
+		}
+
+	case "http":
+		if m.HTTP == nil {
+			m.HTTP = new(HTTPClientConfiguration)
+		}
+
+		d.Prev()
+
+		err := m.HTTP.UnmarshalCaddyfile(d)
+		if err != nil {
+			return false, err
+		}
+
 	case "protected_resource_metadata":
 		m.ProtectedResourceMetadata = new(ProtectedResourceMetadataConfiguration)
 
@@ -97,8 +112,6 @@ func (m *OIDCProviderModule) UnmarshalCaddyfileToken(d *caddyfile.Dispenser) (bo
 		if err != nil {
 			return false, err
 		}
-	case "tls_insecure_skip_verify":
-		m.TLSInsecureSkipVerify = true
 	case "token_params":
 		m.TokenParams = make(map[string]string)
 
@@ -127,8 +140,8 @@ func (m *OIDCProviderModule) UnmarshalCaddyfileToken(d *caddyfile.Dispenser) (bo
 		issuer <issuer>
 		client_id <client_id>
 		authenticate <authenticator>
-		tls_insecure_skip_verify
 		scope [<scope>...]
+		http <http>
 		protected_resource <protected_resource>
 	}
 */
@@ -169,6 +182,23 @@ func (m *OIDCProviderModule) Provision(ctx caddy.Context) error {
 		m.Username = DefaultUsernameClaim
 	}
 
+	if m.HTTP == nil {
+		m.HTTP = new(HTTPClientConfiguration)
+	}
+
+	if m.TLSInsecureSkipVerify.IsSet {
+		ctx.Logger(m).Warn("tls_insecure_skip_verify is deprecated, use http.tls_insecure_skip_verify instead")
+
+		if !m.HTTP.TLSInsecureSkipVerify.IsSet {
+			m.HTTP.TLSInsecureSkipVerify.SetTo(m.TLSInsecureSkipVerify.Value)
+		}
+	}
+
+	err = m.HTTP.Provision(ctx)
+	if err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -189,35 +219,10 @@ func (m *OIDCProviderModule) Validate() error {
 	return nil
 }
 
-// setupHTTPClient creates a new HTTP client from provider configuration for communicating with the OIDC provider.
-func (m *OIDCProviderModule) setupHTTPClient(log *zap.Logger) *http.Client {
-	retryClient := retryablehttp.NewClient()
-	retryClient.Logger = slog.New(zapslog.NewHandler(log.Core(), zapslog.WithName(log.Name()), zapslog.WithCaller(false)))
-	retryClient.RetryMax = 5
-
-	// Copy the default settings from HTTP DefaultTransport
-	//nolint:forcetypeassert
-	retryClientTransport := http.DefaultTransport.(*http.Transport).Clone()
-	if m.TLSInsecureSkipVerify {
-		if retryClientTransport.TLSClientConfig == nil {
-			retryClientTransport.TLSClientConfig = new(tls.Config)
-		}
-
-		retryClientTransport.TLSClientConfig.InsecureSkipVerify = true
-	}
-
-	retryClient.HTTPClient = &http.Client{
-		Transport: retryClientTransport,
-	}
-
-	return retryClient.StandardClient()
-}
-
 // Create creates a Provider instance from this provider module configuration.
 func (m *OIDCProviderModule) Create(ctx caddy.Context) (*Provider, error) {
 	var (
 		log        = ctx.Logger(m)
-		httpClient = m.setupHTTPClient(log)
 		authorizer = &Provider{
 			Log:               log,
 			Authenticators:    *m.Authenticators,
@@ -226,7 +231,7 @@ func (m *OIDCProviderModule) Create(ctx caddy.Context) (*Provider, error) {
 			Issuer:            m.Issuer,
 			UsernameClaim:     m.Username,
 			Discovery: deferred.Defer[*discoveryConfiguration](func() (*discoveryConfiguration, error) {
-				providerCtx := context.WithValue(ctx, oauth2.HTTPClient, httpClient)
+				providerCtx := context.WithValue(ctx, oauth2.HTTPClient, m.HTTP.httpClient)
 
 				provider, err := oidc.NewProvider(providerCtx, m.Issuer)
 				if err != nil {
@@ -243,7 +248,7 @@ func (m *OIDCProviderModule) Create(ctx caddy.Context) (*Provider, error) {
 				}
 
 				return &discoveryConfiguration{
-					HTTPClient:  httpClient,
+					HTTPClient:  m.HTTP.httpClient,
 					Provider:    provider,
 					Verifier:    template.NewReplacerTokenVerifierFromProvider(m.ClientID, provider),
 					OAuth2:      oauthConfigTemplate,

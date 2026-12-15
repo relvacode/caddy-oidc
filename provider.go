@@ -125,7 +125,7 @@ func (pr *Provider) UserInfo(ctx context.Context, tokenSource oauth2.TokenSource
 // ProtectedResourceMetadata returns the OAuth protected resource metadata for this authenticator.
 // If protected resource metadata is not enabled, then false is returned.
 func (pr *Provider) ProtectedResourceMetadata(r *http.Request) (*OAuthProtectedResource, bool) {
-	if pr.ProtectedResource.Disable {
+	if pr.ProtectedResource.Disable.OrElse(false) {
 		return nil, false
 	}
 
@@ -149,7 +149,7 @@ func (pr *Provider) ProtectedResourceMetadata(r *http.Request) (*OAuthProtectedR
 		}
 	)
 
-	if pr.ProtectedResource.Audience {
+	if pr.ProtectedResource.Audience.OrElse(false) {
 		metadata.Audience, err = discovery.OAuth2.ClientID(template.MustReplacer(r.Context()))
 		if err != nil {
 			return nil, false
