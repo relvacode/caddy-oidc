@@ -12,6 +12,7 @@ linters:
     - exhaustruct_v5
     - ireturn
     - gomodguard
+    - varnamelen
   exclusions:
     rules:
       - path: '(.+)_test\.go'
@@ -38,19 +39,6 @@ linters:
           - revive
         text: "var-naming: don't use an underscore in package name"
   settings:
-    varnamelen:
-      ignore-names:
-        - au
-        - tt
-        - ok
-      ignore-decls:
-        - rw http.ResponseWriter
-        - r *http.Request
-        - d *caddyfile.Dispenser
-        - w *httptest.ResponseRecorder
-        - u *url.URL
-        - s *session.Session
-        - s session.Session
     tagliatelle:
       case:
         rules:
