@@ -16,6 +16,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func testHTTPClientConfiguration() *HTTPClientConfiguration {
+	return &HTTPClientConfiguration{
+		RequestTimeout: option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(50 * time.Millisecond)},
+		MaxRetries:     option.Optional[int]{IsSet: true, Value: 2},
+		RetryWaitMin:   option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(time.Millisecond)},
+		RetryWaitMax:   option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(time.Millisecond)},
+	}
+}
+
+func testHTTPClientConfigurationFull() *HTTPClientConfiguration {
+	return &HTTPClientConfiguration{
+		TLSInsecureSkipVerify: option.Optional[bool]{IsSet: true, Value: true},
+		Timeout:               option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(10 * time.Second)},
+		RequestTimeout:        option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(15 * time.Second)},
+		ConnectTimeout:        option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(5 * time.Second)},
+		MaxRetries:            option.Optional[int]{IsSet: true, Value: 3},
+		RetryWaitMin:          option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(2 * time.Second)},
+		RetryWaitMax:          option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(20 * time.Second)},
+		Backoff:               HTTPBackoffLinearJitter,
+	}
+}
+
 func TestHTTPClientConfiguration_UnmarshalCaddyfile(t *testing.T) {
 	t.Parallel()
 
@@ -47,16 +69,7 @@ func TestHTTPClientConfiguration_UnmarshalCaddyfile(t *testing.T) {
 				retry_wait_max 20s
 				backoff linear_jitter
 			}`,
-			expect: &HTTPClientConfiguration{
-				TLSInsecureSkipVerify: option.Optional[bool]{IsSet: true, Value: true},
-				Timeout:               option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(10 * time.Second)},
-				RequestTimeout:        option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(15 * time.Second)},
-				ConnectTimeout:        option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(5 * time.Second)},
-				MaxRetries:            option.Optional[int]{IsSet: true, Value: 3},
-				RetryWaitMin:          option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(2 * time.Second)},
-				RetryWaitMax:          option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(20 * time.Second)},
-				Backoff:               HTTPBackoffLinearJitter,
-			},
+			expect: testHTTPClientConfigurationFull(),
 		},
 		{
 			name: "zero values are set",
@@ -322,17 +335,7 @@ func TestHTTPClientConfiguration_Provision_Defaults(t *testing.T) {
 func TestHTTPClientConfiguration_Provision_Configured(t *testing.T) {
 	t.Parallel()
 
-	cfg := &HTTPClientConfiguration{
-		TLSInsecureSkipVerify: option.Optional[bool]{IsSet: true, Value: true},
-		Timeout:               option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(10 * time.Second)},
-		RequestTimeout:        option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(15 * time.Second)},
-		ConnectTimeout:        option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(5 * time.Second)},
-		MaxRetries:            option.Optional[int]{IsSet: true, Value: 3},
-		RetryWaitMin:          option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(2 * time.Second)},
-		RetryWaitMax:          option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(20 * time.Second)},
-		Backoff:               HTTPBackoffLinearJitter,
-	}
-
+	cfg := testHTTPClientConfigurationFull()
 	client := provisionHTTPClient(t, cfg)
 
 	assert.Equal(t, 3, client.RetryMax)
@@ -519,13 +522,7 @@ func TestHTTPClientConfiguration_RequestTimeout(t *testing.T) {
 
 	srv, hits := newHangingServer(t)
 
-	cfg := &HTTPClientConfiguration{
-		RequestTimeout: option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(50 * time.Millisecond)},
-		MaxRetries:     option.Optional[int]{IsSet: true, Value: 2},
-		RetryWaitMin:   option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(time.Millisecond)},
-		RetryWaitMax:   option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(time.Millisecond)},
-	}
-
+	cfg := testHTTPClientConfiguration()
 	provisionHTTPClient(t, cfg)
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL, nil)
@@ -550,12 +547,9 @@ func TestHTTPClientConfiguration_Timeout(t *testing.T) {
 
 	srv, hits := newHangingServer(t)
 
-	cfg := &HTTPClientConfiguration{
-		Timeout:      option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(50 * time.Millisecond)},
-		MaxRetries:   option.Optional[int]{IsSet: true, Value: 5},
-		RetryWaitMin: option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(time.Millisecond)},
-		RetryWaitMax: option.Optional[caddy.Duration]{IsSet: true, Value: caddy.Duration(time.Millisecond)},
-	}
+	cfg := testHTTPClientConfiguration()
+	cfg.Timeout.SetTo(caddy.Duration(10 * time.Millisecond))
+	cfg.MaxRetries.SetTo(5)
 
 	provisionHTTPClient(t, cfg)
 
