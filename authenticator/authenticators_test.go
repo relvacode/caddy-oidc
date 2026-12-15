@@ -10,6 +10,7 @@ import (
 	"github.com/caddyserver/caddy/v2/caddyconfig/caddyfile"
 	"github.com/caddyserver/caddy/v2/modules/caddyhttp"
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/relvacode/caddy-oidc/internal/option"
 	"github.com/relvacode/caddy-oidc/internal/pkgtest"
 	"github.com/relvacode/caddy-oidc/session"
 	"github.com/stretchr/testify/assert"
@@ -42,8 +43,8 @@ func TestSet_UnmarshalCaddyfile(t *testing.T) {
 		json.RawMessage(`{"query":"api-key","authenticator":"query"}`),
 	}, authenticatorSet.AuthenticatorsRaw)
 
-	assert.True(t, authenticatorSet.PreserveRequest)
-	assert.True(t, authenticatorSet.Required)
+	assert.True(t, authenticatorSet.PreserveRequest.Value)
+	assert.True(t, authenticatorSet.Required.Value)
 }
 
 func TestSet_Provision(t *testing.T) {
@@ -140,7 +141,7 @@ func TestSet_AuthenticateRequest_NoAuthentication_Required(t *testing.T) {
 	var (
 		cfg pkgtest.TestOIDCConfiguration
 		set = Set{
-			Required: true,
+			Required: option.Optional[bool]{IsSet: true, Value: true},
 		}
 	)
 
@@ -201,7 +202,6 @@ func TestSet_StripRequest(t *testing.T) {
 	var (
 		au  = &testAuthenticateCallCountImpl{}
 		set = Set{
-			PreserveRequest: false,
 			Authenticators: []RequestAuthenticator{
 				au,
 			},
@@ -219,7 +219,7 @@ func TestSet_StripRequest_Preserve(t *testing.T) {
 	var (
 		au  = &testAuthenticateCallCountImpl{}
 		set = Set{
-			PreserveRequest: true,
+			PreserveRequest: option.Optional[bool]{IsSet: true, Value: true},
 			Authenticators: []RequestAuthenticator{
 				au,
 			},

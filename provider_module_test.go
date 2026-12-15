@@ -22,7 +22,6 @@ func TestOIDCProvider_UnmarshalCaddyfile(t *testing.T) {
 			input: `{
 				issuer http://openid/example
 				client_id xyz
-				tls_insecure_skip_verify
 				scope openid email profile
 				username email
 				authenticate bearer
@@ -67,7 +66,6 @@ func TestOIDCProvider_UnmarshalCaddyfile(t *testing.T) {
       }
     ]
   },
-  "tls_insecure_skip_verify": true,
   "protected_resource_metadata": {
     "disable": false,
     "audience": true

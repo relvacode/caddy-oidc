@@ -16,6 +16,7 @@ import (
 	"github.com/caddyserver/caddy/v2/caddyconfig/caddyfile"
 	"github.com/caddyserver/caddy/v2/modules/caddyhttp"
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/relvacode/caddy-oidc/internal/option"
 	"github.com/relvacode/caddy-oidc/session"
 	"github.com/relvacode/caddy-oidc/template"
 	"github.com/tidwall/sjson"
@@ -67,8 +68,8 @@ var (
 type Set struct {
 	AuthenticatorsRaw []json.RawMessage      `caddy:"namespace=http.oidc.authenticators inline_key=authenticator" json:"authenticators"`
 	Authenticators    []RequestAuthenticator `json:"-"`
-	PreserveRequest   bool                   `json:"preserve_request,omitzero"`
-	Required          bool                   `json:"required,omitempty"`
+	PreserveRequest   option.Optional[bool]  `json:"preserve_request,omitzero"`
+	Required          option.Optional[bool]  `json:"required,omitzero"`
 }
 
 // Default returns the JSON configuration for the default set of authenticators.
@@ -90,7 +91,10 @@ func (set *Set) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 
 		switch directive {
 		case "preserve_request":
-			set.PreserveRequest = true
+			err := option.Flag(&set.PreserveRequest, d)
+			if err != nil {
+				return err
+			}
 
 			continue
 
@@ -100,7 +104,10 @@ func (set *Set) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 			continue
 
 		case "required":
-			set.Required = true
+			err := option.Flag(&set.Required, d)
+			if err != nil {
+				return err
+			}
 
 			continue
 		}
@@ -191,7 +198,7 @@ func (set *Set) AuthenticateRequest(cfg OIDCConfiguration, r *http.Request) (Aut
 	}
 
 	// If authentication is required and no authenticators succeed, return unauthorized
-	if set.Required {
+	if set.Required.OrElse(false) {
 		return AuthMethodNone, session.Anonymous(), caddyhttp.Error(http.StatusUnauthorized, ErrNoAuthentication)
 	}
 
@@ -201,7 +208,7 @@ func (set *Set) AuthenticateRequest(cfg OIDCConfiguration, r *http.Request) (Aut
 // StripRequest removes authentication information from the request and returns the request to pass on.
 // The request as it was before the first strip is kept in the context so that nested handlers can still authenticate.
 func (set *Set) StripRequest(r *http.Request) *http.Request {
-	if set.PreserveRequest {
+	if set.PreserveRequest.OrElse(false) {
 		return r
 	}
 

@@ -10,6 +10,7 @@ import (
 	"github.com/caddyserver/caddy/v2"
 	"github.com/relvacode/caddy-oidc/authenticator"
 	"github.com/relvacode/caddy-oidc/internal/deferred"
+	"github.com/relvacode/caddy-oidc/internal/option"
 	"github.com/relvacode/caddy-oidc/internal/pkgtest"
 	"github.com/relvacode/caddy-oidc/template"
 	"github.com/stretchr/testify/assert"
@@ -170,7 +171,7 @@ func TestProvider_ProtectedResourceMetadata_WithAudience(t *testing.T) {
 	t.Parallel()
 
 	pr := GenerateTestProvider()
-	pr.ProtectedResource.Audience = true
+	pr.ProtectedResource.Audience = option.Optional[bool]{IsSet: true, Value: true}
 
 	r := pkgtest.NewRequest(http.MethodGet, "http://example.com/endpoint?x=y", nil)
 

@@ -138,7 +138,7 @@ example.com {
 | `issuer`                      | The OIDC issuer URL                                                                                                                                   |          |
 | `client_id`                   | The OIDC client ID                                                                                                                                    |          |
 | `client_secret`               | (optional) The OIDC client secret for confidential clients.                                                                                           |          |
-| `tls_insecure_skip_verify`    | (optional) Skip TLS certificate verification with the OIDC provider.                                                                                  |          |
+| `http`    | (optional) Configure the HTTP client used to call the OIDC provider. See [HTTP](#http)                                                                                |          |
 | `scope`                       | (optional) The scope to request from the OIDC provider. The `openid` scope is required for browser-based login to work.                               | `openid` |
 | `username`                    | (optional) The claim to use as the username. Defaults to `sub`.                                                                                       | `sub`    |
 | `protected_resource_metadata` | (optional) Configure or disable RFC9728 support.                                                                                                      |          |
@@ -161,6 +161,50 @@ explicitly configure a provider.
     }
 }
 ```
+
+### HTTP
+
+This configures the HTTP client used to call the OIDC provider.
+
+During discovery, if the maximum retries are exceeded then the OIDC provider will fail closed,
+preventing any request from succeeding.
+
+```caddyfile
+oidc {
+    http {
+        tls_insecure_skip_verify
+        timeout 0
+        connect_timeout 30s
+        max_retries 5
+        retry_wait_min 1s
+        retry_wait_max 30s
+        backoff exponential
+    }   
+}
+
+```
+
+| Option | Description | Default |
+| ------ | ----------- | ------- |
+| `tls_insecure_skip_verify` | Disables TLS verification for the OIDC provider. | |
+| `timeout` | The per-attempt request timeout (0 = no timeout). | `0` |
+| `connect_timeout` | The timeout for establishing a connection to the OIDC provider. | `30s` |
+| `max_retries` | The maximum number of retries for failed requests. | `5` |
+| `retry_wait_min` | The lower bound for wait time between retries. | `1s` |
+| `retry_wait_max` | The upper bound for wait time between retries.| `30s` |
+| `backoff` | The backoff strategy to use for retries. | `exponential` |
+
+#### Backoff
+
+This configures the backoff strategy to use after a failed request to determine how long to wait before trying again.
+
+All backoff strategies respect the `Retry-After` HTTP header from the OIDC provider for 429 and 503 responses if it provides one.
+In which case, `retry_wait_max` is ignored.
+
+| Name | Strategy |
+| ---- | -------- |
+| `exponential` | Exponentially increasing backoff based on the current retry. Limited by the configured min and max retry durations |
+| `linear_jitter` | A linear backoff selecting a random jitter between the minimum and maximum wait time, multiplied by the current retry. Set min and max to the same value to use a strictly linear backoff |
 
 ### Authentication
 

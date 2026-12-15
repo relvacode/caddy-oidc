@@ -15,6 +15,7 @@ import (
 	"github.com/caddyserver/caddy/v2/modules/caddyhttp"
 	"github.com/caddyserver/caddy/v2/modules/caddyhttp/headers"
 	"github.com/relvacode/caddy-oidc/authenticator"
+	"github.com/relvacode/caddy-oidc/internal/option"
 	"github.com/relvacode/caddy-oidc/internal/pkgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -253,7 +254,7 @@ func TestOIDCMiddleware_ServeHTTP_WellKnownOAuthProtectedResource(t *testing.T) 
 		provider: GenerateTestProvider(),
 	}
 
-	auth.provider.ProtectedResource.Audience = true
+	auth.provider.ProtectedResource.Audience = option.Optional[bool]{IsSet: true, Value: true}
 
 	w := httptest.NewRecorder()
 	r := pkgtest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource", nil)
@@ -291,7 +292,7 @@ func TestOIDCMiddleware_ServeHTTP_WellKnownOAuthProtectedResource_Disabled(t *te
 		provider: GenerateTestProvider(),
 	}
 
-	auth.provider.ProtectedResource.Disable = true
+	auth.provider.ProtectedResource.Disable.SetTo(true)
 
 	w := httptest.NewRecorder()
 	r := pkgtest.NewRequest(http.MethodGet, "/.well-known/oauth-protected-resource", nil)
