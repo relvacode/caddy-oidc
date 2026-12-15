@@ -175,6 +175,7 @@ oidc {
         tls_insecure_skip_verify
         timeout 0
         connect_timeout 30s
+        request_timeout 60s
         max_retries 5
         retry_wait_min 1s
         retry_wait_max 30s
@@ -187,8 +188,9 @@ oidc {
 | Option | Description | Default |
 | ------ | ----------- | ------- |
 | `tls_insecure_skip_verify` | Disables TLS verification for the OIDC provider. | |
-| `timeout` | The per-attempt request timeout (0 = no timeout). | `0` |
+| `timeout` | The overall timeout for a request to the OIDC provider, including retries and backoff (0 = no timeout).<br/>Set this to no lower than your expected request time multiplied by the number of attempts + backoff period. | `0` |
 | `connect_timeout` | The timeout for establishing a connection to the OIDC provider. | `30s` |
+| `request_timeout` | The timeout for making a single HTTP request to the OIDC provider. | `60s` |
 | `max_retries` | The maximum number of retries for failed requests. | `5` |
 | `retry_wait_min` | The lower bound for wait time between retries. | `1s` |
 | `retry_wait_max` | The upper bound for wait time between retries.| `30s` |

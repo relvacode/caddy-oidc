@@ -21,6 +21,7 @@ const (
 	httpClientDefaultRetryWaitMin               = caddy.Duration(1 * time.Second)
 	httpClientDefaultRetryWaitMax               = caddy.Duration(30 * time.Second)
 	httpClientDefaultConnectTimeout             = caddy.Duration(30 * time.Second) // Default from std
+	httpClientDefaultRequestTimeout             = caddy.Duration(60 * time.Second)
 	httpClientDefaultBackoff        HTTPBackoff = HTTPBackoffExponential
 )
 
@@ -50,6 +51,7 @@ type HTTPClientConfiguration struct {
 	TLSInsecureSkipVerify option.Optional[bool]           `json:"tls_insecure_skip_verify,omitzero"`
 	ConnectTimeout        option.Optional[caddy.Duration] `json:"connect_timeout,omitzero"`
 	Timeout               option.Optional[caddy.Duration] `json:"timeout,omitzero"`
+	RequestTimeout        option.Optional[caddy.Duration] `json:"request_timeout,omitzero"`
 	MaxRetries            option.Optional[int]            `json:"max_retries,omitzero"`
 	RetryWaitMin          option.Optional[caddy.Duration] `json:"retry_wait_min,omitzero"`
 	RetryWaitMax          option.Optional[caddy.Duration] `json:"retry_wait_max,omitzero"`
@@ -96,6 +98,19 @@ func (c *HTTPClientConfiguration) UnmarshalCaddyfile(d *caddyfile.Dispenser) err
 			}
 
 			c.Timeout.SetTo(caddy.Duration(timeout))
+
+		case "request_timeout":
+			var val string
+			if !d.AllArgs(&val) {
+				return d.ArgErr()
+			}
+
+			timeout, err := caddy.ParseDuration(val)
+			if err != nil {
+				return d.Errf("request_timeout must be a valid duration: %v", err)
+			}
+
+			c.RequestTimeout.SetTo(caddy.Duration(timeout))
 
 		case "connect_timeout":
 			var val string
@@ -190,10 +205,11 @@ func (c *HTTPClientConfiguration) Provision(ctx caddy.Context) error {
 
 	retryClient.HTTPClient = &http.Client{
 		Transport: transport,
-		Timeout:   time.Duration(c.Timeout.OrElse(0)),
+		Timeout:   time.Duration(c.RequestTimeout.OrElse(httpClientDefaultRequestTimeout)),
 	}
 
 	c.httpClient = retryClient.StandardClient()
+	c.httpClient.Timeout = time.Duration(c.Timeout.OrElse(0))
 
 	return nil
 }
