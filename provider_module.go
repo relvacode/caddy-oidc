@@ -40,7 +40,7 @@ type OIDCProviderModule struct {
 	Username                  string                                  `json:"username,omitempty"`
 	Authenticators            *authenticator.Set                      `json:"authenticators,omitempty"`
 	TLSInsecureSkipVerify     option.Optional[bool]                   `json:"tls_insecure_skip_verify,omitzero"`
-	Http                      *HttpClientConfiguration                `json:"http,omitempty"`
+	HTTP                      *HTTPClientConfiguration                `json:"http,omitempty"`
 	ProtectedResourceMetadata *ProtectedResourceMetadataConfiguration `json:"protected_resource_metadata,omitempty"`
 
 	// TokenParams is an arbitrary map of additional key-values to set as URL parameters
@@ -92,13 +92,13 @@ func (m *OIDCProviderModule) UnmarshalCaddyfileToken(d *caddyfile.Dispenser) (bo
 		}
 
 	case "http":
-		if m.Http == nil {
-			m.Http = new(HttpClientConfiguration)
+		if m.HTTP == nil {
+			m.HTTP = new(HTTPClientConfiguration)
 		}
 
 		d.Prev()
 
-		err := m.Http.UnmarshalCaddyfile(d)
+		err := m.HTTP.UnmarshalCaddyfile(d)
 		if err != nil {
 			return false, err
 		}
@@ -182,19 +182,19 @@ func (m *OIDCProviderModule) Provision(ctx caddy.Context) error {
 		m.Username = DefaultUsernameClaim
 	}
 
-	if m.Http == nil {
-		m.Http = new(HttpClientConfiguration)
+	if m.HTTP == nil {
+		m.HTTP = new(HTTPClientConfiguration)
 	}
 
 	if m.TLSInsecureSkipVerify.IsSet {
 		ctx.Logger(m).Warn("tls_insecure_skip_verify is deprecated, use http.tls_insecure_skip_verify instead")
 
-		if !m.Http.TLSInsecureSkipVerify.IsSet {
-			m.Http.TLSInsecureSkipVerify.SetTo(m.TLSInsecureSkipVerify.Value)
+		if !m.HTTP.TLSInsecureSkipVerify.IsSet {
+			m.HTTP.TLSInsecureSkipVerify.SetTo(m.TLSInsecureSkipVerify.Value)
 		}
 	}
 
-	err = m.Http.Provision(ctx)
+	err = m.HTTP.Provision(ctx)
 	if err != nil {
 		return err
 	}
@@ -231,7 +231,7 @@ func (m *OIDCProviderModule) Create(ctx caddy.Context) (*Provider, error) {
 			Issuer:            m.Issuer,
 			UsernameClaim:     m.Username,
 			Discovery: deferred.Defer[*discoveryConfiguration](func() (*discoveryConfiguration, error) {
-				providerCtx := context.WithValue(ctx, oauth2.HTTPClient, m.Http.httpClient)
+				providerCtx := context.WithValue(ctx, oauth2.HTTPClient, m.HTTP.httpClient)
 
 				provider, err := oidc.NewProvider(providerCtx, m.Issuer)
 				if err != nil {
@@ -248,7 +248,7 @@ func (m *OIDCProviderModule) Create(ctx caddy.Context) (*Provider, error) {
 				}
 
 				return &discoveryConfiguration{
-					HTTPClient:  m.Http.httpClient,
+					HTTPClient:  m.HTTP.httpClient,
 					Provider:    provider,
 					Verifier:    template.NewReplacerTokenVerifierFromProvider(m.ClientID, provider),
 					OAuth2:      oauthConfigTemplate,

@@ -23,9 +23,13 @@ linters:
           - lll
           - varnamelen
           - gosec
+          - musttag
       - linters:
           - funlen
         text: "Function 'UnmarshalCaddyfile' has too many statements"
+      - linters:
+          - funlen
+        text: "Function 'UnmarshalCaddyfileToken' has too many statements"
       - linters:
           - funlen
         text: "Function 'Provision' is too long"

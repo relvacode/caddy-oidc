@@ -1,3 +1,4 @@
+// Package option provides a type for optional values that differentiate between zero values and unset values.
 package option
 
 import (
@@ -6,6 +7,8 @@ import (
 	"github.com/caddyserver/caddy/v2/caddyconfig/caddyfile"
 )
 
+// Optional is a value of T type whose zero value is not considered unset.
+// Enables the zero value to be significant when IsSet is true.
 type Optional[T any] struct {
 	Value T
 	IsSet bool

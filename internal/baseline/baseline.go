@@ -7,6 +7,7 @@ import (
 	"github.com/huandu/go-clone"
 )
 
+//nolint:gochecknoglobals
 var isZeroType = reflect.TypeOf((*interface {
 	IsZero() bool
 })(nil)).Elem()

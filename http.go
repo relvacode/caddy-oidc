@@ -17,45 +17,49 @@ import (
 )
 
 const (
-	HttpClientDefaultMaxRetries                 = 5
-	HttpClientDefaultRetryWaitMin               = caddy.Duration(1 * time.Second)
-	HttpClientDefaultRetryWaitMax               = caddy.Duration(30 * time.Second)
-	HttpClientDefaultConnectTimeout             = caddy.Duration(30 * time.Second) // Default from std
-	HttpClientDefaultBackoff        HttpBackoff = HttpBackoffExponential
+	httpClientDefaultMaxRetries                 = 5
+	httpClientDefaultRetryWaitMin               = caddy.Duration(1 * time.Second)
+	httpClientDefaultRetryWaitMax               = caddy.Duration(30 * time.Second)
+	httpClientDefaultConnectTimeout             = caddy.Duration(30 * time.Second) // Default from std
+	httpClientDefaultBackoff        HTTPBackoff = HTTPBackoffExponential
 )
 
-type HttpBackoff string
+// HTTPBackoff is the enumeration of the possible backoff configuration types, represented as a string.
+type HTTPBackoff string
 
 const (
-	HttpBackoffExponential  HttpBackoff = "exponential"
-	HttpBackoffLinearJitter HttpBackoff = "linear_jitter"
+	// HTTPBackoffExponential maps to retryablehttp.DefaultBackoff.
+	HTTPBackoffExponential HTTPBackoff = "exponential"
+	// HTTPBackoffLinearJitter maps to retryablehttp.RateLimitLinearJitterBackoff.
+	HTTPBackoffLinearJitter HTTPBackoff = "linear_jitter"
 )
 
-func (b HttpBackoff) Backoff() (retryablehttp.Backoff, error) {
+func (b HTTPBackoff) Backoff() (retryablehttp.Backoff, error) {
 	switch b {
-	case HttpBackoffExponential:
+	case HTTPBackoffExponential:
 		return retryablehttp.DefaultBackoff, nil
-	case HttpBackoffLinearJitter:
+	case HTTPBackoffLinearJitter:
 		return retryablehttp.RateLimitLinearJitterBackoff, nil
 	default:
 		return nil, fmt.Errorf("unknown backoff type: %s", b)
 	}
 }
 
-// HttpClientConfiguration configures the HTTP client used to communicate with the OIDC provider.
-type HttpClientConfiguration struct {
+// HTTPClientConfiguration configures the HTTP client used to communicate with the OIDC provider.
+type HTTPClientConfiguration struct {
 	TLSInsecureSkipVerify option.Optional[bool]           `json:"tls_insecure_skip_verify,omitzero"`
 	ConnectTimeout        option.Optional[caddy.Duration] `json:"connect_timeout,omitzero"`
 	Timeout               option.Optional[caddy.Duration] `json:"timeout,omitzero"`
 	MaxRetries            option.Optional[int]            `json:"max_retries,omitzero"`
 	RetryWaitMin          option.Optional[caddy.Duration] `json:"retry_wait_min,omitzero"`
 	RetryWaitMax          option.Optional[caddy.Duration] `json:"retry_wait_max,omitzero"`
-	Backoff               HttpBackoff                     `json:"backoff,omitempty"`
+	Backoff               HTTPBackoff                     `json:"backoff,omitempty"`
 
 	httpClient *http.Client
 }
 
-func (c *HttpClientConfiguration) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
+//nolint:gocognit
+func (c *HTTPClientConfiguration) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 	if !d.Next() {
 		return d.SyntaxErr("http directive requires arguments")
 	}
@@ -138,7 +142,7 @@ func (c *HttpClientConfiguration) UnmarshalCaddyfile(d *caddyfile.Dispenser) err
 				return d.ArgErr()
 			}
 
-			c.Backoff = HttpBackoff(val)
+			c.Backoff = HTTPBackoff(val)
 
 		default:
 			return d.Errf("unrecognized http subdirective '%s'", d.Val())
@@ -148,9 +152,9 @@ func (c *HttpClientConfiguration) UnmarshalCaddyfile(d *caddyfile.Dispenser) err
 	return nil
 }
 
-func (c *HttpClientConfiguration) Provision(ctx caddy.Context) error {
+func (c *HTTPClientConfiguration) Provision(ctx caddy.Context) error {
 	if c.Backoff == "" {
-		c.Backoff = HttpClientDefaultBackoff
+		c.Backoff = httpClientDefaultBackoff
 	}
 
 	backoff, err := c.Backoff.Backoff()
@@ -162,9 +166,9 @@ func (c *HttpClientConfiguration) Provision(ctx caddy.Context) error {
 
 	retryClient := retryablehttp.NewClient()
 	retryClient.Logger = slog.New(zapslog.NewHandler(log.Core(), zapslog.WithName(log.Name()), zapslog.WithCaller(false)))
-	retryClient.RetryMax = c.MaxRetries.OrElse(HttpClientDefaultMaxRetries)
-	retryClient.RetryWaitMin = time.Duration(c.RetryWaitMin.OrElse(HttpClientDefaultRetryWaitMin))
-	retryClient.RetryWaitMax = time.Duration(c.RetryWaitMax.OrElse(HttpClientDefaultRetryWaitMax))
+	retryClient.RetryMax = c.MaxRetries.OrElse(httpClientDefaultMaxRetries)
+	retryClient.RetryWaitMin = time.Duration(c.RetryWaitMin.OrElse(httpClientDefaultRetryWaitMin))
+	retryClient.RetryWaitMax = time.Duration(c.RetryWaitMax.OrElse(httpClientDefaultRetryWaitMax))
 	retryClient.Backoff = backoff
 
 	// Copy the default settings from HTTP DefaultTransport
@@ -172,7 +176,7 @@ func (c *HttpClientConfiguration) Provision(ctx caddy.Context) error {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 
 	transport.DialContext = (&net.Dialer{
-		Timeout:   time.Duration(c.ConnectTimeout.OrElse(HttpClientDefaultConnectTimeout)),
+		Timeout:   time.Duration(c.ConnectTimeout.OrElse(httpClientDefaultConnectTimeout)),
 		KeepAlive: 30 * time.Second, //nolint:mnd
 	}).DialContext
 
