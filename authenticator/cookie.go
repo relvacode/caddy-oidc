@@ -604,6 +604,7 @@ func (au *SessionCookieAuthenticator) HandleCallback(cfg OAuthAuthorizationFlowC
 		return fmt.Errorf("failed to encode session cookie: %w", err)
 	}
 
+	//nolint:gosec // Cookie parameters are set by configuration
 	sessionCookie := au.NewCookie(cookieValue)
 
 	if au.MaxAge > 0 {
