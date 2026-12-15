@@ -410,10 +410,6 @@ func (au *SessionCookieAuthenticator) NewCookie(value string) *http.Cookie {
 		Secure:   !au.Insecure,
 	}
 
-	if au.MaxAge > 0 {
-		cookie.MaxAge = int(time.Duration(au.MaxAge).Seconds())
-	}
-
 	return cookie
 }
 
@@ -608,7 +604,15 @@ func (au *SessionCookieAuthenticator) HandleCallback(cfg OAuthAuthorizationFlowC
 		return fmt.Errorf("failed to encode session cookie: %w", err)
 	}
 
-	http.SetCookie(rw, au.NewCookie(cookieValue))
+	sessionCookie := au.NewCookie(cookieValue)
+
+	if au.MaxAge > 0 {
+		sessionCookie.MaxAge = int(time.Duration(au.MaxAge).Seconds())
+	} else {
+		sessionCookie.MaxAge = int(s.Expires().Sub(cfg.Now()).Seconds())
+	}
+
+	http.SetCookie(rw, sessionCookie)
 
 	// Redirect to the configured redirect URI
 	var redirectURI = csrfToken.RedirectURI

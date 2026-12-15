@@ -651,7 +651,6 @@ func TestSessionCookieAuthenticator_HandleCallback_CopiesClaimsAsRawJSON(t *test
 		"roles": ["admin", "user"],
 		"email_verified": true
 	}`, string(s.Claims))
-	assert.Equal(t, 0, sessionCookie.MaxAge)
 }
 
 func TestSessionCookieAuthenticator_HandleCallback_MaxAge(t *testing.T) {
@@ -725,18 +724,71 @@ func TestSessionCookieAuthenticator_HandleCallback_MaxAge(t *testing.T) {
 	assert.Equal(t, now.Add(maxAge).Unix(), s.ExpiresAt)
 }
 
-func TestSessionCookieAuthenticator_NewCookie_MaxAge(t *testing.T) {
+// TestSessionCookieAuthenticator_HandleCallback_DefaultMaxAgeFollowsTokenExpiry covers
+// https://github.com/relvacode/caddy-oidc/issues/62: when max_age is unset, the session
+// cookie should persist for the lifetime of the OIDC provider's token instead of being
+// a browser session cookie that is discarded when the browser closes.
+func TestSessionCookieAuthenticator_HandleCallback_DefaultMaxAgeFollowsTokenExpiry(t *testing.T) {
 	t.Parallel()
 
+	const tokenLifetime = 7 * 24 * time.Hour
+
 	au := &SessionCookieAuthenticator{
-		Name:   "caddy",
-		MaxAge: caddy.Duration(168 * time.Hour),
+		Name:   "test-cookie",
+		Secret: "Y4lbVNr01M4NyBCUSNbrAL4cavA6kjdM",
 	}
 
-	c := au.NewCookie("value")
-	assert.Equal(t, int((168 * time.Hour).Seconds()), c.MaxAge)
+	ctx, cancel := caddy.NewContext(caddy.Context{Context: context.Background()})
+	t.Cleanup(cancel)
 
-	au.MaxAge = 0
-	c = au.NewCookie("value")
-	assert.Equal(t, 0, c.MaxAge)
+	err := au.Provision(ctx)
+	require.NoError(t, err)
+
+	const state = "test-state"
+
+	csrfCookieValue, err := au.secure.Encode(au.Name+"|"+state, &CSRFToken{
+		PKCEVerifier: "test-pkce-verifier",
+		RedirectURI:  "/original",
+	})
+	require.NoError(t, err)
+
+	r := pkgtest.NewRequest(http.MethodGet, "/oauth2/callback?state="+state+"&code=test-code", nil)
+	csrfCookie := au.NewCookie(csrfCookieValue)
+	csrfCookie.Name = au.Name + "|" + state
+	r.AddCookie(csrfCookie)
+
+	cfg := &testHandleCallbackConfiguration{
+		TestOIDCConfiguration: pkgtest.TestOIDCConfiguration{
+			UsernameClaim: "sub",
+		},
+		userInfo: newTestUserInfo(t, `{"sub": "user-1"}`),
+	}
+
+	cfg.expires = cfg.Now().Add(tokenLifetime)
+
+	w := httptest.NewRecorder()
+
+	err = au.HandleCallback(cfg, w, r)
+	require.NoError(t, err)
+
+	var sessionCookie *http.Cookie
+
+	for _, cookie := range w.Result().Cookies() {
+		if cookie.Name == au.Name {
+			sessionCookie = cookie
+
+			break
+		}
+	}
+
+	require.NotNil(t, sessionCookie)
+
+	var s session.Session
+
+	err = au.secure.Decode(au.Name, sessionCookie.Value, &s)
+	require.NoError(t, err)
+
+	assert.Equal(t, cfg.expires.Unix(), s.ExpiresAt)
+	assert.Equal(t, int(tokenLifetime.Seconds()), sessionCookie.MaxAge,
+		"session cookie Max-Age should follow the OIDC token expiry when max_age is unset")
 }
